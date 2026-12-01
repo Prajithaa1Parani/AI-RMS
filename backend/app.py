@@ -293,7 +293,7 @@ def update_settings():
     checks = {
         "project_budget_usd": lambda v: isinstance(v, (int, float)) and 0 <= v <= 100,
         "user_daily_budget_usd": lambda v: isinstance(v, (int, float)) and 0 <= v <= 100,
-        "sim_fail_provider": lambda v: v in ("", "gemini", "groq", "openai", "all"),
+        "sim_fail_provider": lambda v: v in ("", "all", *config.PROVIDERS),
         "sim_fail_kind": lambda v: v in ("timeout", "rate_limit", "invalid_credentials", "outage"),
         "sim_malformed_attempts": lambda v: isinstance(v, int) and 0 <= v <= 5,
         "sim_force_disagreement": lambda v: isinstance(v, bool),

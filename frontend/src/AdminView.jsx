@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, label } from "./api.js";
+import { api, label, fmtDate } from "./api.js";
 import { Chip, TicketDetail, TicketTable } from "./components.jsx";
 
-const TABS = ["Tickets", "Usage and budget", "Test lab", "Model comparison", "Audit log"];
+const TABS = ["Grievances", "AI usage and budget", "Model comparison", "Audit log", "Test lab"];
 const money = (v) => "$" + Number(v || 0).toFixed(5);
 
 function Tickets({ user, meta }) {
@@ -15,11 +15,11 @@ function Tickets({ user, meta }) {
   return (
     <div className="stack">
       <div className="card">
-        <h2>Waiting for human review or approval ({waiting.length})</h2>
+        <div className="card-head"><h2>Awaiting review or approval ({waiting.length})</h2></div>
         <TicketTable tickets={waiting} onOpen={setOpenId} showStudent />
       </div>
       <div className="card">
-        <h2>All tickets ({tickets.length})</h2>
+        <div className="card-head"><h2>All grievances ({tickets.length})</h2></div>
         <TicketTable tickets={tickets} onOpen={setOpenId} showStudent />
       </div>
     </div>
@@ -48,7 +48,7 @@ function Usage() {
   return (
     <div className="stack">
       <div className="card">
-        <h2>AI budget</h2>
+        <div className="card-head"><h2>AI budget</h2></div>
         <div className="tiles">
           <div className="tile"><span className="k">Project spend</span><b>{money(data.budget.project_spent_usd)}</b><span className="muted small">of ${Number(data.budget.project_budget_usd).toFixed(2)}</span></div>
           <div className="tile"><span className="k">Budget used</span><b>{used.toFixed(1)}%</b><div className="meter"><div style={{ width: used + "%" }} /></div></div>
@@ -63,7 +63,7 @@ function Usage() {
         {msg && <p className="muted">{msg}</p>}
       </div>
       <div className="card">
-        <h2>Usage by model</h2>
+        <div className="card-head"><h2>Usage by model</h2></div>
         <div className="table-wrap"><table>
           <thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Success</th><th>Errors</th><th>Cache hits</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Avg latency</th></tr></thead>
           <tbody>{data.by_model.map((m) => (
@@ -72,11 +72,11 @@ function Usage() {
         </table></div>
       </div>
       <div className="card">
-        <h2>Recent AI calls</h2>
+        <div className="card-head"><h2>Recent AI calls</h2></div>
         <div className="table-wrap"><table>
           <thead><tr><th>Time</th><th>Run</th><th>User</th><th>Task</th><th>Model</th><th>Try</th><th>Outcome</th><th>Tokens</th><th>Cost</th><th>ms</th><th>Why this model</th></tr></thead>
           <tbody>{data.calls.map((c) => (
-            <tr key={c.id}><td className="nowrap">{c.created_at}</td><td>{c.run_id ?? "—"}</td><td>{c.username}</td><td>{c.task}<span className="muted small"> {c.prompt_version}</span></td><td>{c.model_key}</td><td>{c.attempt}</td>
+            <tr key={c.id}><td className="nowrap">{fmtDate(c.created_at)}</td><td>{c.run_id ?? "—"}</td><td>{c.username}</td><td>{c.task}<span className="muted small"> {c.prompt_version}</span></td><td>{c.model_key}</td><td>{c.attempt}</td>
               <td><span className={"chip " + (c.outcome === "success" ? "good" : c.outcome === "cache_hit" ? "blue" : "bad")}>{label(c.outcome)}</span></td>
               <td>{c.input_tokens}/{c.output_tokens}</td><td>{money(c.cost_usd)}</td><td>{c.latency_ms}</td><td className="wide small">{c.error || c.selection_reason}</td></tr>
           ))}</tbody>
@@ -95,7 +95,7 @@ const SAMPLES = [
   ["6. Disagreement", "Turn on 'Force verifier disagreement', then submit: The bus on route 12 has been arriving 40 minutes late every morning this week."],
   ["7. Provider failure", "Choose a provider to fail (or 'all'), then submit: My UMS portal login shows an error page every time since this morning."],
   ["8. Long input", "Paste a complaint longer than about 5,000 characters (or attach a long .txt file)."],
-  ["9. Budget", "Set the per-user daily budget to 0 in 'Usage and budget', then submit any complaint."],
+  ["9. Budget", "Set the per-user daily budget to 0 in 'AI usage and budget', then submit any complaint."],
   ["10. Business rule", "I was charged a late fee of Rs 25000 by mistake, receipt TXN7781. Please refund it. (Submit twice to see the duplicate rule.)"],
 ];
 
@@ -115,14 +115,14 @@ function TestLab() {
   return (
     <div className="stack">
       <div className="card">
-        <h2>Test lab — failure simulation</h2>
+        <div className="card-head"><h2>Test lab — failure simulation</h2></div>
         <p className="muted">These switches make the backend misbehave on purpose so each evaluation task can be demonstrated. They affect every user until switched off.</p>
         {anyOn ? <div className="banner warn">A simulation is ON. Switch it off after the demonstration.</div> : <div className="banner good">All simulations are off — normal operation.</div>}
         {info.mock_mode && <div className="banner warn">MOCK_LLM=1: the offline test model is answering instead of real providers.</div>}
         <div className="row">
           <label>Provider to fail (task 7)
             <select value={s.sim_fail_provider} onChange={(e) => save({ sim_fail_provider: e.target.value })}>
-              <option value="">None</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="all">All providers</option>
+              <option value="">None</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic (Claude)</option><option value="all">All providers</option>
             </select>
           </label>
           <label>Failure type
@@ -144,12 +144,12 @@ function TestLab() {
         {msg && <p className="muted">{msg}</p>}
       </div>
       <div className="card">
-        <h2>Sample inputs for the 10 evaluation tasks</h2>
+        <div className="card-head"><h2>Sample inputs for the 10 evaluation tasks</h2></div>
         <p className="muted">Log in as student1 in another browser window and submit these.</p>
         <ul className="samples">{SAMPLES.map(([name, text]) => <li key={name}><b>{name}</b><span>{text}</span></li>)}</ul>
       </div>
       <div className="card">
-        <h2>Configuration</h2>
+        <div className="card-head"><h2>Model routing and settings</h2></div>
         <div className="row">{Object.entries(info.providers).map(([p, v]) => <span key={p} className={"chip " + (v.configured ? "good" : "bad")}>{p}: {v.configured ? "key configured" : "no API key"}</span>)}</div>
         <div className="table-wrap"><table>
           <thead><tr><th>Task</th><th>Model order (first = preferred)</th><th>Reason</th><th>Temp</th><th>Max tokens</th><th>Top-p</th></tr></thead>
@@ -176,7 +176,7 @@ function Compare() {
   }
   return (
     <div className="card">
-      <h2>Model comparison</h2>
+      <div className="card-head"><h2>Model comparison</h2></div>
       <p className="muted">Runs the same classification prompt on every configured model and shows the answers, speed and cost side by side.</p>
       <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
       <button className="primary" disabled={busy} onClick={run}>{busy ? "Running…" : "Compare models"}</button>
@@ -203,12 +203,12 @@ function Audit() {
   const shown = rows.filter((r) => !filter || r.stage.includes(filter) || r.status.includes(filter));
   return (
     <div className="card">
-      <div className="row between"><h2>Audit log (latest 300)</h2>
-        <input placeholder="Filter by stage or result" value={filter} onChange={(e) => setFilter(e.target.value.toLowerCase())} /></div>
+      <div className="card-head"><h2>Audit log (latest 300)</h2>
+        <input style={{ maxWidth: 260 }} placeholder="Filter by stage or result" value={filter} onChange={(e) => setFilter(e.target.value.toLowerCase())} /></div>
       <div className="table-wrap"><table>
         <thead><tr><th>Time</th><th>Run</th><th>Ticket</th><th>User</th><th>Stage</th><th>Result</th><th>Detail</th></tr></thead>
         <tbody>{shown.map((a) => (
-          <tr key={a.id}><td className="nowrap">{a.created_at}</td><td>{a.run_id ?? "—"}</td><td>{a.ticket_id ?? "—"}</td><td>{a.username ?? "—"}</td><td>{label(a.stage)}</td><td>{label(a.status)}</td>
+          <tr key={a.id}><td className="nowrap">{fmtDate(a.created_at)}</td><td>{a.run_id ?? "—"}</td><td>{a.ticket_id ?? "—"}</td><td>{a.username ?? "—"}</td><td>{label(a.stage)}</td><td>{label(a.status)}</td>
             <td>{a.detail ? <details><summary>view</summary><pre>{JSON.stringify(a.detail, null, 2)}</pre></details> : "—"}</td></tr>
         ))}</tbody>
       </table></div>
@@ -219,13 +219,15 @@ function Audit() {
 export default function AdminView({ user, meta }) {
   const [tab, setTab] = useState(TABS[0]);
   return (
-    <div className="stack">
-      <nav className="tabs">{TABS.map((t) => <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
-      {tab === "Tickets" && <Tickets user={user} meta={meta} />}
-      {tab === "Usage and budget" && <Usage />}
+    <div className="admin">
+      <nav className="sidenav">{TABS.map((t) => <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <div>
+      {tab === "Grievances" && <Tickets user={user} meta={meta} />}
+      {tab === "AI usage and budget" && <Usage />}
       {tab === "Test lab" && <TestLab />}
       {tab === "Model comparison" && <Compare />}
       {tab === "Audit log" && <Audit />}
+      </div>
     </div>
   );
 }

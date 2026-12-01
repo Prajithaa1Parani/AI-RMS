@@ -102,13 +102,22 @@ def grounding_problems(response_text, sources):
     exist in the complaint or in our own facts."""
     haystack = sources.lower()
     problems = []
-    for email in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", response_text):
+    # (?:\.[\w-]+)+ so a full stop that ends the sentence is not taken as part of the address
+    for email in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", response_text):
         if email.lower() not in haystack:
             problems.append(f"e-mail '{email}' is not in the known facts")
     for number in re.findall(r"\d[\d,\-\s]{2,}\d", response_text):
         digits = re.sub(r"\D", "", number)
         if len(digits) >= 4 and digits not in re.sub(r"[,\-\s]", "", haystack):
             problems.append(f"number '{number.strip()}' is not in the known facts")
+    # Dates written with a month name ("10 December", "Dec 10") must also come from the facts.
+    month = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
+    for m in re.finditer(rf"\b(\d{{1,2}})(st|nd|rd|th)?\s+(of\s+)?{month}\b|\b{month}\s+(\d{{1,2}})\b",
+                         response_text, re.I):
+        day = m.group(1) or m.group(6)
+        mon = (m.group(4) or m.group(5))[:3].lower()
+        if not re.search(rf"\b0?{int(day)}(st|nd|rd|th)?\s+(of\s+)?{mon}|{mon}[a-z]*\s+0?{int(day)}\b", haystack):
+            problems.append(f"date '{m.group(0)}' is not in the known facts")
     return problems
 
 
@@ -177,11 +186,16 @@ def stage_classify_and_verify(extraction, text, trace):
             verifier, v_meta = None, {"error": str(e)}
 
     # If the primary fell back onto the verifier's provider, verify again elsewhere.
+    # A model is never allowed to "verify" its own provider's answer.
     if verifier and v_meta["provider"] == p_meta["provider"]:
         try:
             verifier, v_meta = _classify("verify", user_msg, trace.ctx, (p_meta["provider"],))
         except (llm.AllProvidersFailed, llm.SchemaValidationFailed) as e:
-            verifier, v_meta = None, {"error": str(e)}
+            verifier, v_meta = None, {"error": "No independent provider available for verification "
+                                               f"(primary used {p_meta['provider']}). {e}"}
+    if verifier and v_meta["provider"] == p_meta["provider"]:
+        verifier, v_meta = None, {"error": f"Verifier used the same provider as the primary "
+                                           f"({p_meta['provider']}); not an independent check."}
 
     record = {"primary": {"output": primary, "model": _model_info(p_meta)}}
     if verifier is None:
@@ -300,10 +314,14 @@ def _run(user, ticket, original, clarifications, trace):
                    "action": "Text treated as data only; ticket will be sent for human review."})
 
     # 5. Conditional: incomplete or contradictory -> ask the student, do not assume
-    questions = rules.missing_required_fields(extraction["category"], extraction["fields"])
-    questions += [f"Conflicting {c['field']}: {' vs '.join(c['values'])}. Which one is correct?"
-                  for c in extraction["contradictions"]]
-    if not extraction["is_actionable"]:
+    conflicted = {c["field"] for c in extraction["contradictions"]}
+    questions = [f"Conflicting {c['field']}: {' vs '.join(c['values'])}. Which one is correct?"
+                 for c in extraction["contradictions"]]
+    questions += rules.missing_required_fields(extraction["category"], extraction["fields"],
+                                               skip=conflicted)
+    # The AI's own follow-up questions are used only when the deterministic rules found
+    # nothing to ask - otherwise the student would get the same question twice.
+    if not extraction["is_actionable"] and not questions:
         questions += extraction["clarifying_questions"] or ["Please describe the problem in more detail."]
     base = {"summary": extraction["issue_summary"], "category": extraction["category"],
             "fields": json.dumps(extraction["fields"]), "injection_flag": int(injection)}

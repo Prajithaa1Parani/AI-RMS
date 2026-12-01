@@ -82,7 +82,9 @@ def _raise_for_status(resp):
     if resp.status_code in (401, 403):
         raise LLMError("invalid_credentials", f"HTTP {resp.status_code}: {body}", False)
     if resp.status_code == 429:
-        raise LLMError("rate_limit", f"HTTP 429: {body}", True)
+        # A per-minute rate limit is worth retrying; an exhausted daily/billing quota is not.
+        exhausted = any(w in body.lower() for w in ("quota", "billing", "resource_exhausted"))
+        raise LLMError("rate_limit", f"HTTP 429: {body}", not exhausted)
     if resp.status_code >= 500:
         raise LLMError("outage", f"HTTP {resp.status_code}: {body}", True)
     raise LLMError("bad_request", f"HTTP {resp.status_code}: {body}", False)
@@ -139,6 +141,10 @@ def _call_openai_style(m, system, messages, params):
     }
     limit_key = "max_completion_tokens" if m["provider"] == "openai" else "max_tokens"
     body[limit_key] = params["max_tokens"]
+    if "gpt-oss" in m["model"]:
+        # Reasoning model: keep thinking short and leave room for it, or the JSON comes back empty.
+        body["reasoning_effort"] = "low"
+        body[limit_key] = params["max_tokens"] + 1024
     headers = {"Authorization": f"Bearer {p['api_key']}"}
     url = f"{p['base_url']}/chat/completions"
     try:
@@ -153,6 +159,40 @@ def _call_openai_style(m, system, messages, params):
     text = (data["choices"][0]["message"].get("content") or "") if data.get("choices") else ""
     usage = data.get("usage", {})
     return text, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
+
+_anthropic_client = None
+
+
+def _call_anthropic(m, system, messages, params):
+    """Claude via the official anthropic SDK. The SDK's own retries are switched off
+    (max_retries=0) because this gateway already does retries, fallback and logging.
+    Claude Haiku 5.5 rejects non-default temperature/top_p, so they are not sent;
+    thinking is disabled because these are short JSON tasks."""
+    import anthropic
+    global _anthropic_client
+    if _anthropic_client is None:
+        _anthropic_client = anthropic.Anthropic(api_key=config.PROVIDERS["anthropic"]["api_key"],
+                                                max_retries=0, timeout=config.REQUEST_TIMEOUT_S)
+    try:
+        resp = _anthropic_client.messages.create(
+            model=m["model"], max_tokens=params["max_tokens"], system=system,
+            messages=messages, thinking={"type": "disabled"})
+    except anthropic.APITimeoutError:
+        raise LLMError("timeout", "Provider did not answer in time", True)
+    except anthropic.APIConnectionError as e:
+        raise LLMError("network", f"Network error: {e}", True)
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+        raise LLMError("invalid_credentials", f"HTTP {e.status_code}: {e.message}"[:300], False)
+    except anthropic.RateLimitError as e:
+        raise LLMError("rate_limit", f"HTTP 429: {e.message}"[:300], True)
+    except anthropic.APIStatusError as e:
+        if e.status_code >= 500:
+            raise LLMError("outage", f"HTTP {e.status_code}: {e.message}"[:300], True)
+        raise LLMError("bad_request", f"HTTP {e.status_code}: {e.message}"[:300], False)
+    # A refusal or empty answer gives "" -> fails schema validation -> retried / fallback.
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    return text, resp.usage.input_tokens, resp.usage.output_tokens
 
 
 def _simulated_failure(provider):
@@ -173,6 +213,8 @@ def _call_provider(task, model_key, system, messages):
         raise LLMError("invalid_credentials", f"No API key configured for {m['provider']}", False)
     if m["provider"] == "gemini":
         return _call_gemini(m, system, messages, params)
+    if m["provider"] == "anthropic":
+        return _call_anthropic(m, system, messages, params)
     return _call_openai_style(m, system, messages, params)
 
 
@@ -297,8 +339,10 @@ def call_json(task, system, messages, schema, ctx, avoid_providers=(), force_mod
     SchemaValidationFailed - the caller must stop, nothing unvalidated is ever used.
     """
     malformed_n = int(db.get_settings()["sim_malformed_attempts"]) if simulate else 0
+    # avoid_providers is part of the key: an answer cached from provider X must never be
+    # returned to a caller that asked for "anyone except X" (independent verification).
     key_src = json.dumps([task, PROMPT_VERSIONS.get(_prompt_name(task)), force_model,
-                          system, _strip_tag_ids(messages)])
+                          sorted(avoid_providers), system, _strip_tag_ids(messages)])
     cache_key = hashlib.sha256(key_src.encode()).hexdigest()
 
     if use_cache and malformed_n == 0:

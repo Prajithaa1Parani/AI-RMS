@@ -41,4 +41,15 @@ export async function api(path, { method = "GET", body } = {}) {
 }
 
 export const label = (text) =>
-  (text || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  (text || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()).replace(/^It /, "IT ");
+
+// Grievance reference number shown to users, e.g. GRV-00012.
+export const ref = (id) => "GRV-" + String(id).padStart(5, "0");
+
+// "2026-12-01 08:30:30" (UTC from the database) -> "01 Dec 2026, 14:00" in local time.
+export function fmtDate(value) {
+  if (!value) return "—";
+  const d = new Date(String(value).replace(" ", "T") + (String(value).includes("Z") ? "" : "Z"));
+  if (isNaN(d)) return value;
+  return d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}

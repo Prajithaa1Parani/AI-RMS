@@ -50,7 +50,7 @@ def check(number, title, condition, evidence):
 # 1 ------------------------------------------------------------------ incomplete input
 r = submit("The fan in my hostel room has not been working for a week, please repair it.")
 check(1, "Incomplete input -> asks for clarification",
-      r["outcome"] == "needs_clarification" and "hostel block" in r["questions"][0],
+      r["outcome"] == "needs_clarification" and "room number" in r["questions"][0],
       f"outcome={r['outcome']} questions={r.get('questions')}")
 t1 = r["ticket_id"]
 r = client.post(f"/api/tickets/{t1}/clarify", headers=STUDENT, json={"answer": "Block BH-4 room 212"}).json

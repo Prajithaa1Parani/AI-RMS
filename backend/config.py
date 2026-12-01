@@ -26,6 +26,10 @@ PROVIDERS = {
         "api_key": os.getenv("OPENAI_API_KEY", ""),
         "base_url": os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
     },
+    "anthropic": {
+        "api_key": os.getenv("ANTHROPIC_API_KEY", ""),
+        "base_url": "https://api.anthropic.com",   # called through the official anthropic SDK
+    },
 }
 
 # ---------------------------------------------------------------- models
@@ -46,21 +50,21 @@ MODELS = {
         "speed": 2,        # 1 = slow, 3 = fastest
         "open_weight": False,
     },
-    "groq-llama-70b": {
+    "groq-oss-120b": {
         "provider": "groq",
-        "model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-        "price_in": _f("GROQ_PRICE_IN", 0.59),
-        "price_out": _f("GROQ_PRICE_OUT", 0.79),
+        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        "price_in": _f("GROQ_PRICE_IN", 0.15),
+        "price_out": _f("GROQ_PRICE_OUT", 0.60),
         "context_tokens": 128_000,
         "quality": 2,
         "speed": 3,
-        "open_weight": True,   # Llama is an open-weight model, hosted by Groq
+        "open_weight": True,   # gpt-oss is an open-weight model (Apache 2.0), hosted by Groq
     },
-    "groq-llama-8b": {
+    "groq-oss-20b": {
         "provider": "groq",
-        "model": os.getenv("GROQ_SMALL_MODEL", "llama-3.1-8b-instant"),
-        "price_in": _f("GROQ_SMALL_PRICE_IN", 0.05),
-        "price_out": _f("GROQ_SMALL_PRICE_OUT", 0.08),
+        "model": os.getenv("GROQ_SMALL_MODEL", "openai/gpt-oss-20b"),
+        "price_in": _f("GROQ_SMALL_PRICE_IN", 0.075),
+        "price_out": _f("GROQ_SMALL_PRICE_OUT", 0.30),
         "context_tokens": 128_000,
         "quality": 1,
         "speed": 3,
@@ -76,33 +80,43 @@ MODELS = {
         "speed": 2,
         "open_weight": False,
     },
+    "claude-haiku": {
+        "provider": "anthropic",
+        "model": os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5"),
+        "price_in": _f("ANTHROPIC_PRICE_IN", 0.10),
+        "price_out": _f("ANTHROPIC_PRICE_OUT", 0.50),
+        "context_tokens": 1_000_000,
+        "quality": 2,
+        "speed": 3,
+        "open_weight": False,
+    },
 }
 
 # Model-selection rules: for every task, an ordered list of candidates
 # (first = preferred, the rest = fallbacks) and the reason for the choice.
 ROUTING = {
     "summarize": {
-        "candidates": ["groq-llama-8b", "openai-mini", "gemini-flash"],
+        "candidates": ["groq-oss-20b", "claude-haiku", "openai-mini", "gemini-flash"],
         "reason": "Simple, high-volume task: cheapest and fastest model first.",
     },
     "extract": {
-        "candidates": ["gemini-flash", "openai-mini", "groq-llama-70b"],
+        "candidates": ["gemini-flash", "claude-haiku", "openai-mini", "groq-oss-120b"],
         "reason": "Needs careful reading and strict JSON: strongest model first.",
     },
     "classify": {
-        "candidates": ["gemini-flash", "openai-mini", "groq-llama-70b"],
+        "candidates": ["gemini-flash", "claude-haiku", "openai-mini", "groq-oss-120b"],
         "reason": "Important decision: strongest model is the primary classifier.",
     },
     "verify": {
-        "candidates": ["groq-llama-70b", "openai-mini", "gemini-flash"],
+        "candidates": ["groq-oss-120b", "claude-haiku", "openai-mini", "gemini-flash"],
         "reason": "Independent check: open-weight model from a different provider.",
     },
     "tiebreak": {
-        "candidates": ["openai-mini", "groq-llama-70b", "gemini-flash"],
+        "candidates": ["claude-haiku", "openai-mini", "groq-oss-120b", "gemini-flash"],
         "reason": "Third opinion from a provider not used by primary or verifier.",
     },
     "respond": {
-        "candidates": ["groq-llama-70b", "gemini-flash", "openai-mini"],
+        "candidates": ["groq-oss-120b", "claude-haiku", "gemini-flash", "openai-mini"],
         "reason": "Short text generation: low latency matters most.",
     },
 }
@@ -130,7 +144,7 @@ DEFAULT_SETTINGS = {
     "project_budget_usd": 1.00,       # total spend allowed for the whole project
     "user_daily_budget_usd": 0.05,    # spend allowed per user per day
     # Test Lab switches (admin only) used to demonstrate the evaluation tasks
-    "sim_fail_provider": "",          # "gemini" | "groq" | "openai" | "all" | ""
+    "sim_fail_provider": "",          # "gemini" | "groq" | "openai" | "anthropic" | "all" | ""
     "sim_fail_kind": "timeout",       # timeout | rate_limit | invalid_credentials | outage
     "sim_malformed_attempts": 0,      # corrupt the first N structured responses
     "sim_force_disagreement": False,  # make the verifier disagree with the primary
@@ -177,8 +191,9 @@ REQUIRED_FIELDS = {
     "academics": ["course_code"],
     "mess_food": ["location"],
 }
+COURSE_CODE_PATTERN = r"[A-Z]{2,4}\s?-?\d{3,4}[A-Z]?"   # e.g. CSB312, CS-101, MTH1012A
 FIELD_QUESTIONS = {
-    "location": "Which hostel block / room / place is this about?",
+    "location": "Which exact block / room number / mess is this about (for example BH-2, room 214)?",
     "amount": "What is the exact amount (in rupees) involved?",
     "course_code": "Which course code is this about (for example CSB312)?",
     "incident_date": "On which date did this happen?",

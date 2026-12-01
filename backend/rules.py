@@ -42,10 +42,30 @@ def check_before_processing(user, thash):
 
 
 # ---------------------------------------------------------------- required fields
-def missing_required_fields(category, fields):
-    """R4: category-specific fields must be present. Returns questions to ask."""
+def field_is_usable(name, value):
+    """R4: a required field must be present AND specific enough for an office to act on.
+
+    The AI may copy a vague phrase into a field ("hostel room", "my course"). The backend
+    does not trust that: each field has a deterministic format check.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return False
+    if name == "location":
+        # Needs an identifier: a number (room 214, BH-2) or a block/wing letter (Block A).
+        return bool(re.search(r"\d", value) or
+                    re.search(r"\b(block|wing|tower|hostel|bh|gh)\s*-?\s*[a-z]\b", value, re.I))
+    if name == "course_code":
+        return bool(re.fullmatch(config.COURSE_CODE_PATTERN, value.strip(), re.I))
+    if name == "amount":
+        return isinstance(value, (int, float)) and value > 0
+    return True
+
+
+def missing_required_fields(category, fields, skip=()):
+    """R4: category-specific fields must be present and specific. Returns questions to ask.
+    `skip` = fields already being asked about (e.g. because of a contradiction)."""
     return [config.FIELD_QUESTIONS[f] for f in config.REQUIRED_FIELDS.get(category, [])
-            if fields.get(f) in (None, "")]
+            if f not in skip and not field_is_usable(f, fields.get(f))]
 
 
 # ---------------------------------------------------------------- after the AI decision

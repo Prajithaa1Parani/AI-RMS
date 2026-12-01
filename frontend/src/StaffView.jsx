@@ -15,15 +15,22 @@ export default function StaffView({ user, meta }) {
   }
   const active = tickets.filter((t) => ["open", "in_progress"].includes(t.status));
   const done = tickets.filter((t) => !["open", "in_progress"].includes(t.status));
+  const count = (s) => tickets.filter((t) => t.status === s).length;
   return (
     <div className="stack">
       {error && <div className="banner bad">{error}</div>}
+      <div className="tiles">
+        <div className="tile"><span className="k">New</span><b>{count("open")}</b></div>
+        <div className="tile"><span className="k">In progress</span><b>{count("in_progress")}</b></div>
+        <div className="tile"><span className="k">Resolved</span><b>{count("resolved")}</b></div>
+        <div className="tile"><span className="k">Closed</span><b>{count("closed")}</b></div>
+      </div>
       <div className="card">
-        <h2>{label(user.department)} — tickets to handle ({active.length})</h2>
+        <div className="card-head"><h2>{label(user.department)} — pending ({active.length})</h2></div>
         <TicketTable tickets={active} onOpen={setOpenId} showStudent />
       </div>
       <div className="card">
-        <h2>Resolved and closed ({done.length})</h2>
+        <div className="card-head"><h2>Completed ({done.length})</h2></div>
         <TicketTable tickets={done} onOpen={setOpenId} showStudent />
       </div>
     </div>
