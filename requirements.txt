@@ -1,0 +1,8 @@
+# Python packages for the Vercel deployment (local development uses backend/requirements.txt)
+flask>=3.0
+flask-cors>=4.0
+pydantic>=2.6
+requests>=2.31
+python-dotenv>=1.0
+anthropic>=2.15
+psycopg[binary]>=3.2

@@ -5,3 +5,4 @@ requests>=2.31
 python-dotenv>=1.0
 anthropic>=2.15
 gunicorn>=22.0; platform_system != 'Windows'
+psycopg[binary]>=3.2

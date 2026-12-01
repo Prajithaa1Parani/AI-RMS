@@ -9,7 +9,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
-DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "rms.db"))
+# PostgreSQL connection string (set on the deployment, e.g. Neon on Vercel). When it is
+# empty, a local SQLite file is used instead.
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or ""
+_default_db = "/tmp/rms.db" if os.getenv("VERCEL") else os.path.join(os.path.dirname(__file__), "rms.db")
+DB_PATH = os.getenv("DB_PATH", _default_db)
 MOCK_LLM = os.getenv("MOCK_LLM", "0") == "1"  # offline development only
 
 # ---------------------------------------------------------------- providers

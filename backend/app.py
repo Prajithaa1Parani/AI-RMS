@@ -260,11 +260,13 @@ def audit_log():
 def usage():
     by_model = db.query(
         "SELECT model_key, provider, COUNT(*) AS calls,"
-        " SUM(outcome = 'success') AS successes, SUM(outcome LIKE 'error_%') AS errors,"
+        # portable SQL: works on SQLite (local) and PostgreSQL (deployment)
+        " SUM(CASE WHEN outcome = 'success' THEN 1 ELSE 0 END) AS successes,"
+        " SUM(CASE WHEN outcome LIKE 'error_%' THEN 1 ELSE 0 END) AS errors,"
         " SUM(cached) AS cache_hits, SUM(input_tokens) AS input_tokens,"
-        " SUM(output_tokens) AS output_tokens, ROUND(SUM(cost_usd), 6) AS cost_usd,"
+        " SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd,"
         " CAST(AVG(CASE WHEN outcome = 'success' THEN latency_ms END) AS INTEGER) AS avg_latency_ms"
-        " FROM llm_calls GROUP BY model_key ORDER BY calls DESC")
+        " FROM llm_calls GROUP BY model_key, provider ORDER BY calls DESC")
     calls = db.query("SELECT c.*, u.username FROM llm_calls c LEFT JOIN users u ON u.id = c.user_id"
                      " ORDER BY c.id DESC LIMIT 150")
     return jsonify(by_model=by_model, calls=calls, budget=llm.budget_status(g.user["id"]),
@@ -346,7 +348,7 @@ def health():
     """Used after deployment to verify frontend -> backend -> database -> LLM config."""
     try:
         users = db.query_one("SELECT COUNT(*) AS n FROM users")["n"]
-        database = {"ok": True, "users": users}
+        database = {"ok": True, "engine": "postgresql" if db.IS_PG else "sqlite", "users": users}
     except Exception as e:
         database = {"ok": False, "error": str(e)}
     return jsonify(backend="ok", database=database, providers=llm.provider_status(),

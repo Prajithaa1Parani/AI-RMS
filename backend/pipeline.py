@@ -7,7 +7,6 @@ INPUT -> preprocess -> business pre-checks -> token/budget check -> [chunk + sum
 """
 import json
 import re
-import sqlite3
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
@@ -402,7 +401,7 @@ def process(user, original, idempotency_key, ticket=None, clarifications=None):
                             " created_at) VALUES (?,?,?,?,?)",
                             (idempotency_key, user["id"], ticket["id"] if ticket else None,
                              "running", db.now()))
-    except sqlite3.IntegrityError:
+    except db.IntegrityError:
         prev = db.query_one("SELECT * FROM workflow_runs WHERE idempotency_key = ?", (idempotency_key,))
         if prev["user_id"] != user["id"]:
             return {"ok": False, "outcome": "rejected", "message": "Invalid request key.", "steps": []}

@@ -381,8 +381,9 @@ def call_json(task, system, messages, schema, ctx, avoid_providers=(), force_mod
                                      "fallback_used", "errors_before")}
         meta.update(cached=False, schema_attempts=attempt)
         if use_cache:
-            db.execute("INSERT OR REPLACE INTO llm_cache (cache_key, response, created_at)"
-                       " VALUES (?,?,?)",
+            db.execute("INSERT INTO llm_cache (cache_key, response, created_at) VALUES (?,?,?)"
+                       " ON CONFLICT (cache_key) DO UPDATE SET response = excluded.response,"
+                       " created_at = excluded.created_at",
                        (cache_key, json.dumps({"data": obj.model_dump(), "meta": meta,
                                                "model_key": resp["model_key"]}), db.now()))
         return obj, meta

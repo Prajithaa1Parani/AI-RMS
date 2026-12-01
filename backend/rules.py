@@ -34,8 +34,8 @@ def check_before_processing(user, thash):
         raise RuleViolation("R2", f"Duplicate: you already filed this complaint as ticket "
                                   f"#{dup['id']} (status: {dup['status']}).")
     today = db.query_one(
-        "SELECT COUNT(*) AS n FROM tickets WHERE student_id = ? AND created_at >= date('now')",
-        (user["id"],))["n"]
+        "SELECT COUNT(*) AS n FROM tickets WHERE student_id = ? AND created_at >= ?",
+        (user["id"], db.today()))["n"]
     if today >= config.DAILY_TICKET_LIMIT:
         raise RuleViolation("R3", f"Daily limit reached: at most {config.DAILY_TICKET_LIMIT} "
                                   "complaints per day.")

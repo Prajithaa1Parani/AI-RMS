@@ -1,0 +1,12 @@
+# never upload secrets, local databases or local build folders
+backend/.env
+**/.env
+*.db
+*.db-wal
+*.db-shm
+**/__pycache__
+**/node_modules
+backend/.venv
+frontend/dist
+report
+deploy.sh
