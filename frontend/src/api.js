@@ -1,6 +1,9 @@
 // Small helper around fetch. The backend URL can be set with VITE_API_URL when the
 // frontend and backend are deployed on different addresses. No AI keys live here.
-const BASE = import.meta.env.VITE_API_URL || "";
+// Without VITE_API_URL the API is on the same server as the page. The page's own folder
+// is used as the prefix, so it works at "/" (local, Vercel) and under a prefix such as
+// ByteXL Nimbus "/proxy/5000/" -> "/proxy/5000/api/...".
+const BASE = import.meta.env.VITE_API_URL || window.location.pathname.replace(/\/[^/]*$/, "");
 
 export function getToken() {
   return localStorage.getItem("rms_token");
