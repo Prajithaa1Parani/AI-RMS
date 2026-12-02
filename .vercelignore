@@ -10,3 +10,4 @@ backend/.venv
 frontend/dist
 report
 deploy.sh
+start_nimbus.sh
