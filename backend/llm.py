@@ -243,6 +243,15 @@ def select_models(task, input_tokens, user_id, avoid_providers=()):
     reason = route["reason"]
     candidates = [k for k in route["candidates"]
                   if config.MODELS[k]["provider"] not in avoid_providers]
+    # Admin's model choice (Model selection tab): move the chosen model to the front;
+    # the remaining models stay behind it as fallbacks.
+    setting = {"extract": "primary_model", "classify": "primary_model",
+               "verify": "verifier_model"}.get(task)
+    chosen = db.get_settings().get(setting) if setting else None
+    if chosen in candidates and candidates[0] != chosen:
+        candidates.remove(chosen)
+        candidates.insert(0, chosen)
+        reason += f" Admin selected {chosen} as the first choice."
     # Context rule: drop models whose context window is too small for this input.
     need = input_tokens + config.GEN_PARAMS[task]["max_tokens"]
     fits = [k for k in candidates if config.MODELS[k]["context_tokens"] >= need]

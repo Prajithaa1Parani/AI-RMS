@@ -147,6 +147,10 @@ ECONOMY_THRESHOLD = 0.25      # below 25% budget left -> cheapest models first
 DEFAULT_SETTINGS = {
     "project_budget_usd": 1.00,       # total spend allowed for the whole project
     "user_daily_budget_usd": 0.05,    # spend allowed per user per day
+    # Model selection (admin UI): which model goes first. The rest of the routing
+    # list stays as the fallback order.
+    "primary_model": "gemini-flash",    # used first for extraction + classification
+    "verifier_model": "groq-oss-120b",  # used first for independent verification
     # Test Lab switches (admin only) used to demonstrate the evaluation tasks
     "sim_fail_provider": "",          # "gemini" | "groq" | "openai" | "anthropic" | "all" | ""
     "sim_fail_kind": "timeout",       # timeout | rate_limit | invalid_credentials | outage

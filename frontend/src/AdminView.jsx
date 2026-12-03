@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, label, fmtDate } from "./api.js";
 import { Chip, TicketDetail, TicketTable } from "./components.jsx";
 
-const TABS = ["Grievances", "AI usage and budget", "Model comparison", "Audit log", "Test lab"];
+const TABS = ["Grievances", "Model selection", "AI usage and budget", "Model comparison", "Audit log", "Test lab"];
 const money = (v) => "$" + Number(v || 0).toFixed(5);
 
 function Tickets({ user, meta }) {
@@ -98,6 +98,68 @@ const SAMPLES = [
   ["9. Budget", "Set the per-user daily budget to 0 in 'AI usage and budget', then submit any complaint."],
   ["10. Business rule", "I was charged a late fee of Rs 25000 by mistake, receipt TXN7781. Please refund it. (Submit twice to see the duplicate rule.)"],
 ];
+
+const MODEL_NAMES = {
+  "gemini-flash": "Gemini 2.5 Flash (Google)",
+  "groq-oss-120b": "GPT-OSS 120B on Groq (open-weight)",
+  "groq-oss-20b": "GPT-OSS 20B on Groq (open-weight)",
+  "claude-haiku": "Claude Haiku 5.5 (Anthropic)",
+  "openai-mini": "GPT-4o mini (OpenAI)",
+};
+const modelName = (k) => MODEL_NAMES[k] || k;
+
+function ModelSelection() {
+  const [s, setS] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { api("/admin/settings").then((d) => { setS(d.settings); setInfo(d); }); }, []);
+  async function save(patch) {
+    setMsg("");
+    try { const d = await api("/admin/settings", { method: "POST", body: patch }); setS(d.settings); setMsg("Saved. New complaints will use this model order."); }
+    catch (e) { setMsg(e.message); }
+  }
+  if (!s) return <div className="card muted">Loading…</div>;
+  const ok = (k) => info.providers[info.models[k].provider]?.configured;
+  const order = (task, chosen) => [chosen, ...info.routing[task].candidates.filter((k) => k !== chosen)];
+  const sameProvider = info.models[s.primary_model].provider === info.models[s.verifier_model].provider;
+  const Picker = ({ field, task }) => (
+    <select value={s[field]} onChange={(e) => save({ [field]: e.target.value })}>
+      {info.routing[task].candidates.map((k) => <option key={k} value={k}>{modelName(k)}{ok(k) ? "" : " — no API key"}</option>)}
+    </select>
+  );
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="card-head"><h2>Model selection — multi-model workflow</h2></div>
+        <p className="muted">Choose which AI model is used first. If it fails (timeout, rate limit, invalid key, outage) the backend automatically falls back to the next model in the list. The verifier must be from a different provider so the check is independent.</p>
+        <div className="row">
+          <label>1. Primary model (extraction + classification)<Picker field="primary_model" task="extract" /></label>
+          <label>2. Verifier model (independent second opinion)<Picker field="verifier_model" task="verify" /></label>
+        </div>
+        {sameProvider
+          ? <div className="banner warn">Primary and verifier are from the same provider — the backend will skip to the next verifier from a different provider.</div>
+          : <div className="banner good">Multi-model verification is ON: {modelName(s.primary_model)} answers, {modelName(s.verifier_model)} checks it, and a third model breaks ties.</div>}
+        {msg && <p className="muted">{msg}</p>}
+      </div>
+      <div className="card">
+        <div className="card-head"><h2>Resulting model order</h2></div>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Step</th><th>1st choice</th><th>Fallbacks (in order)</th></tr></thead>
+          <tbody>
+            {[["Extraction (sentence → JSON)", "extract", order("extract", s.primary_model)],
+              ["Classification", "classify", order("classify", s.primary_model)],
+              ["Verification", "verify", order("verify", s.verifier_model)],
+              ["Tie-break (if they disagree)", "tiebreak", info.routing.tiebreak.candidates],
+              ["Reply draft", "respond", info.routing.respond.candidates],
+              ["Long-input summary", "summarize", info.routing.summarize.candidates]].map(([name, task, list]) => (
+              <tr key={task}><td>{name}</td><td><b>{modelName(list[0])}</b></td><td className="wide">{list.slice(1).map(modelName).join(" → ")}</td></tr>
+            ))}
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  );
+}
 
 function TestLab() {
   const [s, setS] = useState(null);
@@ -223,6 +285,7 @@ export default function AdminView({ user, meta }) {
       <nav className="sidenav">{TABS.map((t) => <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
       <div>
       {tab === "Grievances" && <Tickets user={user} meta={meta} />}
+      {tab === "Model selection" && <ModelSelection />}
       {tab === "AI usage and budget" && <Usage />}
       {tab === "Test lab" && <TestLab />}
       {tab === "Model comparison" && <Compare />}

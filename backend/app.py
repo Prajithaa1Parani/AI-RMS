@@ -299,6 +299,8 @@ def update_settings():
         "sim_fail_kind": lambda v: v in ("timeout", "rate_limit", "invalid_credentials", "outage"),
         "sim_malformed_attempts": lambda v: isinstance(v, int) and 0 <= v <= 5,
         "sim_force_disagreement": lambda v: isinstance(v, bool),
+        "primary_model": lambda v: v in config.ROUTING["extract"]["candidates"],
+        "verifier_model": lambda v: v in config.ROUTING["verify"]["candidates"],
     }
     for key, value in body.items():
         if key not in checks or not checks[key](value):
